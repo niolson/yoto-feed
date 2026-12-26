@@ -1,0 +1,46 @@
+name: Update Yoto feed
+
+on:
+  schedule:
+    # Daily at 11:17 UTC. Most episodes come out Thursday, but some land on other days.
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency: yoto-feed
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build feed
+        run: |
+          mkdir -p public
+          php yoto-feed.php > feed.tmp
+          # Stop here, leaving the live feed alone, if the download failed
+          grep -q '<enclosure url="https://traffic.megaphone.fm/' feed.tmp
+          mv feed.tmp public/story-pirates.xml
+
+      # Regular commits stop GitHub pausing the schedule for inactivity
+      - name: Commit if changed
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add public
+          git diff --cached --quiet || { git commit -m "Update feed"; git push; }
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v5
